@@ -249,8 +249,8 @@
   <section class="panel">
     <h2>Console</h2>
     <pre class="logs" id="logs">Chargement…</pre>
-    <form method="post" action="{% url 'server_command' server.slug %}" class="row" style="margin-top:8px">{% csrf_token %}
-      <input type="text" name="command" placeholder="say Bonjour, op Pseudo, time set day…" style="flex:1" data-slug="{{ slug }}" data-enable="ready">
+    <form method="post" action="{% url 'server_command' server.slug %}" class="row" style="margin-top:8px" id="console-form">{% csrf_token %}
+      <input type="text" name="command" placeholder="say Bonjour, op Pseudo, time set day… (↑ ↓ : historique)" style="flex:1" autocomplete="off" maxlength="200">
       <button class="btn" data-slug="{{ slug }}" data-enable="ready">Envoyer</button>
     </form>
   </section>
@@ -349,6 +349,41 @@
   // Logs poussés par le serveur : l'historique à la connexion, puis les nouvelles lignes.
   document.addEventListener("mc-logs_init", e => { lines = e.detail.lines.slice(); render(); pre.scrollTop = pre.scrollHeight; });
   document.addEventListener("mc-log", e => { lines.push(...e.detail.lines); render(); });
+
+  // Commandes : envoyées en fetch, la réponse s'ajoute à la console. Pas de rechargement,
+  // le champ garde le focus et la console reste là où on l'a laissée.
+  const form = document.getElementById("console-form");
+  const input = form.elements.command;
+  const sendBtn = form.querySelector("button");
+  const history = [];
+  let hpos = 0;
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const cmd = input.value.trim();
+    if (!cmd || sendBtn.disabled) return;
+    history.push(cmd); hpos = history.length;
+    input.value = "";
+    const body = new FormData(form);
+    body.set("command", cmd);
+    lines.push("> /" + cmd.replace(/^\//, ""));
+    pre.scrollTop = pre.scrollHeight;
+    render();
+    try {
+      const r = await fetch(form.action, {method: "POST", body, credentials: "same-origin", headers: {"Accept": "application/json"}});
+      const d = await r.json();
+      const text = d.ok ? (d.output || "(aucune réponse)") : "Erreur : " + d.error;
+      lines.push(...text.split("\n").map(l => "  " + l));
+    } catch(err) {
+      lines.push("  Erreur : la commande n'a pas pu être envoyée.");
+    }
+    pre.scrollTop = pre.scrollHeight;
+    render();
+    input.focus();
+  });
+  input.addEventListener("keydown", e => {
+    if (e.key === "ArrowUp" && hpos > 0) { hpos--; input.value = history[hpos]; e.preventDefault(); }
+    else if (e.key === "ArrowDown" && hpos < history.length) { hpos++; input.value = history[hpos] || ""; e.preventDefault(); }
+  });
 
   // Nouvelle sauvegarde ou fin de sauvegarde : seul le bloc Sauvegardes est remplacé.
   async function reloadBackups(){

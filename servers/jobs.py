@@ -88,6 +88,29 @@ def _run(pk, action, func):
         close_old_connections()
 
 
+def resume_after_boot():
+    """Relance les serveurs en redémarrage automatique que la machine a arrêtés.
+
+    Podman ne relance lui-même que les conteneurs `--restart always` au démarrage
+    (podman-restart.service) : `unless-stopped` couvre les plantages, ceci couvre le reboot.
+    Un serveur arrêté depuis l'interface (dernière action « stop ») reste arrêté.
+    """
+    try:
+        by_name = {n: c for c in podman.ps_json() for n in (c.get("Names") or [])}
+    except podman.PodmanError:
+        log.exception("relance au démarrage : podman ps")
+        return
+    for server in Server.objects.filter(auto_restart=True):
+        ps = by_name.get(server.container_name)
+        if not ps or ps.get("State") not in ("exited", "stopped", "created") or server.last_action == "stop":
+            continue
+        try:
+            launch(server, "start", func=podman.start_existing, detail="Relance après redémarrage de la machine…")
+            log.info("relance au démarrage : %s", server.slug)
+        except Busy:
+            pass
+
+
 def restore(server, name):
     backups.snapshot_path(server, name)  # 404 tout de suite si elle n'existe pas
     launch(server, "restore", lambda s: backups.restore_backup(s, name), detail=f"Restauration de {name}…")

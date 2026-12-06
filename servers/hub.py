@@ -16,6 +16,7 @@ tourne : les processus podman et le ping s'arrêtent après IDLE_STOP secondes.
 import asyncio
 import json
 import logging
+import re
 import time
 from collections import deque
 from datetime import datetime, timezone
@@ -29,6 +30,9 @@ HEARTBEAT = 15  # s : commentaire SSE pour garder la connexion
 IDLE_STOP = 30  # s sans abonné avant de tout arrêter
 PS_REFRESH = 60  # s : relecture de sécurité de `podman ps`
 LOG_LINES = 500  # lignes gardées en mémoire par console
+# Chaque connexion RCON (mesure du TPS, commandes) écrit deux lignes « Thread RCON Client … »
+# qui noieraient la console.
+RCON_NOISE = re.compile(r"Thread RCON Client \S+ (started|shutting down)\s*$")
 # Seuls ces événements changent l'état ; `exec` (rcon du monitoring, toutes les 20 s) est ignoré.
 CONTAINER_EVENTS = {"create", "init", "start", "restart", "died", "stop", "kill", "remove", "pause", "unpause"}
 TRANSITIONAL = {"preparing", "installing", "starting", "stopping", "restoring", "unresponsive"}
@@ -314,6 +318,8 @@ class _LogFollower:
             if not line:
                 break
             text = line.decode(errors="replace").rstrip("\r\n")
+            if RCON_NOISE.search(text):
+                continue
             self.lines.append(text)
             batch.append(text)
             if len(batch) >= 200:

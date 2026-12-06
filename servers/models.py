@@ -108,6 +108,10 @@ class Server(models.Model):
         "comptes officiels uniquement (online-mode)", default=True
     )
     whitelist_enabled = models.BooleanField("whitelist active", default=True)
+    auto_restart = models.BooleanField(
+        "redémarrage automatique (unless-stopped)", default=False,
+        help_text="Relancé après un plantage et au démarrage du Raspberry, sauf s'il a été arrêté depuis l'interface.",
+    )
 
     MODPACK_SOURCES = [
         ("none", "Aucun"),

@@ -76,6 +76,7 @@ def create(server):
         # uid 1000 du conteneur = utilisateur courant : les fichiers du monde restent lisibles.
         "--userns=keep-id",
         "--stop-timeout", "60",
+        "--restart", restart_policy(server),
         "-p", f"{server.port}:25565",
         "-v", f"{server.data_dir}:/data",
     ]
@@ -90,6 +91,21 @@ def create(server):
     args.append(server.image)
     # Un tag absent (java17…) est téléchargé à la première création.
     _run(args, timeout=900)
+
+
+def restart_policy(server):
+    return "unless-stopped" if server.auto_restart else "no"
+
+
+def update_restart_policy(server):
+    """Applique l'option au conteneur existant, sans le recréer ni l'arrêter."""
+    if exists(server):
+        _run(["update", "--restart", restart_policy(server), server.container_name])
+
+
+def start_existing(server):
+    """`podman start` du conteneur tel quel (relance au démarrage de la machine)."""
+    _run(["start", server.container_name])
 
 
 def stop(server):

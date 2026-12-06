@@ -10,6 +10,7 @@ from .models import AppSettings, Server, cf_key_file, mod_lines, player_name_val
 SERVER_FIELDS = [
     "name", "port", "type", "version", "java", "memory", "max_players", "difficulty",
     "gamemode", "motd", "view_distance", "pvp", "online_mode", "whitelist_enabled",
+    "auto_restart",
 ]
 MOD_FIELDS = ["modpack_source", "modpack_ref", "curseforge_mods", "modrinth_mods"]
 

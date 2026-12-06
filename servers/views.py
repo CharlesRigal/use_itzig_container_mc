@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 import logging
 import shlex
 import shutil
@@ -63,7 +64,7 @@ def monitoring_json(request, slug):
     server = get_object_or_404(Server, slug=slug)
     hours = {"1": 1, "6": 6, "24": 24}.get(request.GET.get("h"), 1)
     st = status.for_server(server)
-    players = monitoring.player_names(server) if st["key"] == "ready" and st.get("players") else []
+    players = (st.get("names") or []) if st["key"] == "ready" else []
     return JsonResponse({
         "series": monitoring.series(server, hours),
         "host": monitoring.host_now(AppSettings.get().data_root),
@@ -133,7 +134,12 @@ def server_detail(request, slug):
         form = ServerForm(request.POST, instance=server)
         if form.is_valid():
             form.save()
-            if podman.is_running(server):
+            if "auto_restart" in form.changed_data:
+                _podman_action(request, podman.update_restart_policy, server)
+            if form.changed_data == ["auto_restart"]:
+                # Seule option qui s'applique à chaud : pas besoin de redémarrer le serveur.
+                messages.success(request, "Redémarrage automatique " + ("activé." if server.auto_restart else "désactivé."))
+            elif podman.is_running(server):
                 _launch(request, server, "restart", "Paramètres enregistrés, redémarrage lancé.")
             else:
                 messages.success(request, "Paramètres enregistrés, ils s'appliqueront au prochain démarrage.")
@@ -219,13 +225,27 @@ def server_logs(request, slug):
 @login_required
 @require_POST
 def server_command(request, slug):
+    """Commande console. Appelée en `fetch` par la page (réponse JSON, pas de rechargement) ;
+    sans JavaScript, le formulaire classique redirige vers la page du serveur."""
     server = get_object_or_404(Server, slug=slug)
+    as_json = request.headers.get("Accept", "").startswith("application/json")
     form = CommandForm(request.POST)
-    if form.is_valid():
-        cmd = form.cleaned_data["command"].lstrip("/")
-        out = _podman_action(request, podman.rcon, server, *shlex.split(cmd))
-        if out is not None:
-            messages.info(request, f"/{cmd} → {out or '(aucune réponse)'}")
+    if not form.is_valid():
+        if as_json:
+            return JsonResponse({"ok": False, "error": "Commande vide ou trop longue."}, status=400)
+        return redirect("server_detail", slug=slug)
+    cmd = form.cleaned_data["command"].strip().lstrip("/")
+    try:
+        out = re.sub(r"\x1b\[[0-9;]*m", "", podman.rcon(server, *shlex.split(cmd))).strip()
+    except (podman.PodmanError, OSError, ValueError) as exc:
+        log.warning("commande /%s sur %s : %s", cmd, server.slug, exc)
+        if as_json:
+            return JsonResponse({"ok": False, "command": cmd, "error": str(exc) or exc.__class__.__name__})
+        messages.error(request, str(exc) or exc.__class__.__name__)
+        return redirect("server_detail", slug=slug)
+    if as_json:
+        return JsonResponse({"ok": True, "command": cmd, "output": out})
+    messages.info(request, f"/{cmd} → {out or '(aucune réponse)'}")
     return redirect("server_detail", slug=slug)
 
 

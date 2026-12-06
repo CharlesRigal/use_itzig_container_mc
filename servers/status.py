@@ -81,6 +81,8 @@ def ping(port, host="127.0.0.1", timeout=1.5):
             "online": int(st["players"]["online"]),
             "max": int(st["players"]["max"]),
             "version": str(st.get("version", {}).get("name", "")),
+            # Noms tirés de l'échantillon du ping (12 au plus) : pas besoin de RCON.
+            "names": sorted(str(p["name"]) for p in st["players"].get("sample") or [] if p.get("name")),
         }
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -155,7 +157,7 @@ def _compute(server, ps, pong):
     if state in ("running", "stopping"):
         started = _ts(ps.get("StartedAt"))
         if pong:
-            info.update(players=pong["online"], max=pong["max"], version=pong["version"])
+            info.update(players=pong["online"], max=pong["max"], version=pong["version"], names=pong["names"])
             return "ready", info
         if server.last_ready_at and started and server.last_ready_at > started:
             info["warning"] = "Était prêt, ne répond plus au ping."

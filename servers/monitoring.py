@@ -157,12 +157,6 @@ def tps(server):
     return None
 
 
-def player_names(server):
-    text = _rcon(server, "list")
-    m = re.search(r"online:\s*(.*)", text)
-    return [n.strip() for n in m.group(1).split(",") if n.strip()] if m else []
-
-
 # --- échantillonnage ----------------------------------------------------------------
 
 _samples = 0

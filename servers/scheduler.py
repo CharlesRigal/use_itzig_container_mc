@@ -63,6 +63,12 @@ def _loop(lock_file):
 
     log.info("planificateur (sauvegardes + monitoring + UPnP) démarré")
     last_backup_check = last_upnp = 0.0
+    try:
+        from . import jobs
+
+        jobs.resume_after_boot()
+    except Exception:
+        log.exception("relance au démarrage")
     while True:
         started = time.monotonic()
         try:
